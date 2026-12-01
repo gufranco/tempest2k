@@ -1,0 +1,86 @@
+#!/bin/sh
+set -eu
+
+T2K_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+T2K_IMAGE_REPO=t2k-toolchain
+T2K_MAKE_TIMEOUT=60
+
+die() {
+    printf 't2k: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<'USAGE'
+usage: ./t2k <command> [args]
+
+commands:
+  image          build the toolchain image from docker/, without cache
+  build [target] run a Makefile target in the toolchain, default: abs
+  shell          open an interactive shell in the toolchain at /work
+  help           show this message
+USAGE
+}
+
+require_engine() {
+    docker version --format '{{.Server.Version}}' >/dev/null 2>&1 \
+        || die "no Docker engine answers on context '$(docker context show 2>/dev/null || printf unknown)'; start one, for example: colima start --profile tempest2k --cpu 2 --memory 2"
+}
+
+require_checkout() {
+    git -C "$T2K_ROOT" rev-parse --git-dir >/dev/null 2>&1 \
+        || die "$T2K_ROOT is not a git checkout; clone the repository with git"
+}
+
+image_tag() {
+    digest=$(
+        cd "$T2K_ROOT"
+        git ls-files --cached --others --exclude-standard -- docker \
+            | LC_ALL=C sort \
+            | while IFS= read -r file; do
+                printf '%s %s\n' "$file" "$(git hash-object -- "$file")"
+            done \
+            | git hash-object --stdin
+    )
+    printf '%s:%s\n' "$T2K_IMAGE_REPO" "$(printf '%s' "$digest" | cut -c1-12)"
+}
+
+build_image() {
+    docker build --no-cache -t "$(image_tag)" -f "$T2K_ROOT/docker/Dockerfile" "$T2K_ROOT/docker"
+}
+
+ensure_image() {
+    docker image inspect "$(image_tag)" >/dev/null 2>&1 || build_image
+}
+
+run_in_toolchain() {
+    ensure_image
+    set -- --user "$(id -u):$(id -g)" -v "$T2K_ROOT:/work" -w /work "$(image_tag)" "$@"
+    if [ -t 0 ] && [ -t 1 ]; then
+        set -- -it "$@"
+    fi
+    docker run --rm "$@"
+}
+
+cmd_build() {
+    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make "${1:-abs}"
+}
+
+cmd_shell() {
+    run_in_toolchain bash
+}
+
+main() {
+    [ "$#" -gt 0 ] || { usage >&2; exit 2; }
+    subcommand=$1
+    shift
+    case $subcommand in
+        help | -h | --help) usage ;;
+        image) require_checkout; require_engine; build_image ;;
+        build) require_checkout; require_engine; cmd_build "$@" ;;
+        shell) require_checkout; require_engine; cmd_shell ;;
+        *) usage >&2; exit 2 ;;
+    esac
+}
+
+main "$@"

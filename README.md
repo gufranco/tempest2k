@@ -8,44 +8,29 @@ The source code can be compiled into an executable that you can run in `virtual-
 ## Build Instructions
 
 ### Build Requirements
-```sh
-sudo apt install build-essentials wine python3
-```
 
-### Build the assembler toolchain
+The build runs inside a Docker container, so the host needs only a Docker engine and git.
 
-We use two tools to build the source code: `rmac` and `rln`. If you already have these installed you may have some
-luck using them, if not you can build the versions suggested below as they are known to work. 
-
-First clone the Tempest 2000 repository:
+On macOS, install and start [Colima](https://github.com/abiosoft/colima):
 
 ```sh
-git clone https://github.com/mwenge/tempest2k.git
-```
-Next run the following commands to enter the Tempest 2000 repository and downoad the assembler toolchain:
-
-```sh
-cd tempest2k
-git clone git@github.com:mwenge/rmac.git
-git clone http://tiddly.mooo.com:5000/rln/rln.git
+brew install colima docker git
+colima start --profile tempest2k --cpu 2 --memory 2
 ```
 
-Now you can build the toolchain, as follows:
+On Linux, install Docker Engine and git from your distribution.
 
-```sh
-cd rmac
-make
-cd ../rln
-make 
-cd ..
-```
+The container carries the assembler `rmac` and the linker `rln`, built from the commits pinned in [`docker/toolchain.lock`](docker/toolchain.lock), on a Debian base pinned in [`docker/Dockerfile`](docker/Dockerfile).
 
 ### Build Tempest 2000
 
-To build the game:
 ```sh
-make 
+git clone https://github.com/mwenge/tempest2k.git
+cd tempest2k
+./t2k build
 ```
+
+The first run builds the toolchain image. The build writes `build/t2000.abs` and checks its MD5. `./t2k image` rebuilds the image from scratch, and `./t2k shell` opens a shell inside the toolchain at the repository root.
 
 ### Play Tempest 2000
 Your best option is using [BigPEmu](https://www.richwhitehouse.com/jaguar/index.php?content=download).
@@ -53,12 +38,12 @@ Your best option is using [BigPEmu](https://www.richwhitehouse.com/jaguar/index.
 ```sh
 wget https://www.richwhitehouse.com/jaguar/builds/BigPEmu_Linux64_v118.tar.gz
 tar zxvf BigPEmu_Linux64_v118.tar.gz
-bigpemu/bigpemu t2000.abs
+bigpemu/bigpemu build/t2000.abs
 ```
 
 ### Other Build and Play Options
 
-To build a cartridge file that is byte-for-byte identical to the rom commonly circulated in forums:
+To build a cartridge file that is byte-for-byte identical to the rom commonly circulated in forums, run this on a host with `wine`, `rmac`, and `rln` on the PATH:
 ```sh
 make cartridge
 ```
