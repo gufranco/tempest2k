@@ -1,0 +1,56 @@
+[project]
+name = "t2kbuild"
+version = "1.0.0"
+description = "Cartridge assembly and digest verification for the Tempest 2000 build"
+requires-python = "==3.13.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "coverage==7.18.0",
+    "faker==40.63.0",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.6",
+]
+
+[build-system]
+requires = ["uv_build==0.13.11"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["COM812", "CPY001", "D"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR2004", "S101"]
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+mypy_path = "src"
+files = ["src", "tests"]
+warn_unreachable = true
+
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider --strict-markers -W error --cov=t2kbuild --cov-branch --cov-report=term-missing --cov-fail-under=100"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+branch = true
+source = ["t2kbuild"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = false

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+
+printf 'colima %s\n' "$*" >>"$T2K_STUB_LOG"

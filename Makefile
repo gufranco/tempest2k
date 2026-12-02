@@ -1,49 +1,103 @@
-.PHONY: all clean
+.PHONY: all abs rom verify diff digests clean test wrapper lint format typecheck ci lock doctor
 
-DIRS=src/bin
+RMAC ?= rmac
+RLN ?= rln
+PYTHON ?= python
 
-all: clean t2000.abs
+BUILD := build
+BIN := src/bin
+ABS := $(BUILD)/t2000.abs
+ROM := $(BUILD)/t2k.rom
+ROM_HEADER := src/incbin/romheader.bin
+MANIFEST := artifacts.manifest.json
+REFERENCE := orig/t2k.jag
+TOOLS := tools
+TOOLCHAIN_LOCK := /opt/toolchain/toolchain.lock
+WRAPPER_TESTS := tests
+KCOV_DIR := /tmp/kcov
+SHELL_SCRIPTS := t2k docker/fetch-pinned.sh tests/stubs/docker tests/stubs/colima tests/t2k.bats tests/fetch-pinned.bats
+WORKFLOWS := .github/workflows/build.yml
 
-t2000.abs: sources 
-	$(shell mkdir -p $(DIRS))
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/donky.gas -o src/bin/donky.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/camel.gas -o src/bin/camel.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/antelope.gas -o src/bin/antelope.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/goat.gas -o src/bin/goat.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/llama.gas -o src/bin/llama.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/horse.gas -o src/bin/horse.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/ox.gas -o src/bin/ox.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/stoat.gas -o src/bin/stoat.o
-	./rmac/rmac -fr -mtom -l -isrc src/gpu/xcamel.gas -o src/bin/xcamel.o
-	./rmac/rmac -fb -isrc -l src/yak.s -o src/bin/yak.cof
-	./rmac/rmac -fb -isrc src/yakgpu.s -o src/bin/yakgpu.cof
-	./rmac/rmac -fb -isrc src/vidinit.s -o src/bin/vidinit.cof
-	./rmac/rmac -fb -Isrc src/images_sounds.s -o src/bin/images_sounds.o
-	./rln/rln -z -e -a 802000 4000 efa8 src/bin/yak.cof src/bin/vidinit.cof src/bin/yakgpu.cof src/bin/images_sounds.o -o t2000.abs
-	echo "44e71799ee06615a59ff57b2c8a1ef52  t2000.abs" | md5sum -c
+export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
+T2KBUILD := $(PYTHON) -m t2kbuild
+VERIFY := $(T2KBUILD) verify --manifest $(MANIFEST) --artifact
 
-clean_build: t2000.abs 
-	echo "44e71799ee06615a59ff57b2c8a1ef52  t2000.abs" | md5sum -c
+GPU := donky camel antelope goat llama horse ox stoat xcamel
+GPU_OBJS := $(GPU:%=$(BIN)/%.o)
 
-sources: src/*.s src/gpu/*.gas
+all: rom
 
-cartridge: clean_build
-	wine ./utils/filefix t2000.abs
-	./utils/CreateCart.py t2k.rom  src/incbin/romheader.bin T2000.TX
-	echo "602bc9953d3737b1ba52b2a0d9932f7c  t2k.rom" | md5sum -c
+abs: clean
+	$(MAKE) $(ABS)
+	$(VERIFY) linked $(ABS)
 
-dirty: t2000.abs
-	wine ./utils/filefix t2000.abs
-	./utils/CreateCart.py t2k.rom  src/incbin/romheader.bin T2000.TX
+rom: clean
+	$(MAKE) $(ROM)
+	$(MAKE) verify
 
-run: cartridge
-	wine ./utils/t2k.exe t2k.rom
+verify:
+	$(VERIFY) cartridge --reference $(REFERENCE) $(ROM)
+
+diff:
+	$(T2KBUILD) diff --manifest $(MANIFEST) --artifact cartridge --reference $(REFERENCE) $(ROM)
+
+digests:
+	$(T2KBUILD) digests $(ROM)
+	$(T2KBUILD) digests $(ABS)
+
+$(BIN) $(BUILD):
+	mkdir -p $@
+
+$(BIN)/%.o: src/gpu/%.gas | $(BIN)
+	$(RMAC) -fr -mtom -isrc $< -o $@
+
+$(BIN)/yak.cof: src/yak.s | $(BIN)
+	$(RMAC) -fb -isrc $< -o $@
+
+$(BIN)/yakgpu.cof: src/yakgpu.s $(GPU_OBJS) | $(BIN)
+	$(RMAC) -fb -isrc $< -o $@
+
+$(BIN)/vidinit.cof: src/vidinit.s | $(BIN)
+	$(RMAC) -fb -isrc $< -o $@
+
+$(BIN)/images_sounds.o: src/images_sounds.s | $(BIN)
+	$(RMAC) -fb -isrc $< -o $@
+
+$(ABS): $(BIN)/yak.cof $(BIN)/vidinit.cof $(BIN)/yakgpu.cof $(BIN)/images_sounds.o | $(BUILD)
+	$(RLN) -z -e -a 802000 4000 efa8 $^ -o $@
+
+$(ROM): $(ABS) $(ROM_HEADER)
+	$(T2KBUILD) cartridge --header $(ROM_HEADER) --linked $(ABS) --output $@
+
+test:
+	cd $(TOOLS) && $(PYTHON) -m pytest
+
+wrapper:
+	rm -rf $(KCOV_DIR)
+	kcov --include-pattern=/t2k,/fetch-pinned.sh $(KCOV_DIR) bats $(WRAPPER_TESTS)
+	$(T2KBUILD) kcov-gate $(KCOV_DIR)/bats/coverage.json
+
+lint:
+	cd $(TOOLS) && ruff check . && ruff format --check .
+	shellcheck $(SHELL_SCRIPTS)
+	yamllint --strict .yamllint.yaml $(WORKFLOWS)
+	actionlint $(WORKFLOWS)
+
+format:
+	cd $(TOOLS) && ruff format .
+
+typecheck:
+	cd $(TOOLS) && mypy
+
+ci: lint typecheck test wrapper rom digests
+
+lock:
+	cd $(TOOLS) && uv lock
 
 clean:
-	-rm src/bin/*.o
-	-rm src/bin/*.cof
-	-rm -f t2000.abs
-	-rm -f T2000.DB
-	-rm -f T2000.TX
-	-rm -f T2000.DTA
-	-rm -f t2k.rom
+	rm -rf $(BIN) $(BUILD)
+
+doctor:
+	@printf 'rmac      %s, pinned %s\n' "$$($(RMAC) 2>&1 | grep -m1 '^V')" "$$(awk '$$1 == "rmac" { print $$3 }' $(TOOLCHAIN_LOCK))"
+	@printf 'rln       %s, pinned %s\n' "$$($(RLN) 2>&1 | grep -m1 '^V')" "$$(awk '$$1 == "rln" { print $$3 }' $(TOOLCHAIN_LOCK))"
+	@printf 'python    %s\n' "$$($(PYTHON) --version)"
