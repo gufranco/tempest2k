@@ -15,7 +15,7 @@ TOOLS := tools
 TOOLCHAIN_LOCK := /opt/toolchain/toolchain.lock
 WRAPPER_TESTS := tests
 KCOV_DIR := /tmp/kcov
-SHELL_SCRIPTS := t2k docker/fetch-pinned.sh tests/stubs/docker tests/stubs/colima tests/t2k.bats
+SHELL_SCRIPTS := t2k docker/fetch-pinned.sh tests/stubs/docker tests/stubs/colima tests/t2k.bats tests/fetch-pinned.bats
 WORKFLOWS := .github/workflows/build.yml
 
 export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
@@ -74,7 +74,7 @@ test:
 
 wrapper:
 	rm -rf $(KCOV_DIR)
-	kcov --include-pattern=/t2k $(KCOV_DIR) bats $(WRAPPER_TESTS)
+	kcov --include-pattern=/t2k,/fetch-pinned.sh $(KCOV_DIR) bats $(WRAPPER_TESTS)
 	$(T2KBUILD) kcov-gate $(KCOV_DIR)/bats/coverage.json
 
 lint:

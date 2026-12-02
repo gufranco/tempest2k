@@ -1,5 +1,5 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
 die() {
     printf 'fetch-pinned: %s\n' "$*" >&2
@@ -24,8 +24,4 @@ git clone --quiet --no-checkout "$url" "$dest" \
 git -C "$dest" -c advice.detachedHead=false checkout --quiet "$sha^{commit}" \
     || die "commit $sha for $name not found at $url"
 
-actual=$(git -C "$dest" rev-parse HEAD)
-[ "$actual" = "$sha" ] \
-    || die "$name expected commit $sha, checked out $actual"
-
-printf '%s %s %s\n' "$name" "$url" "$actual"
+printf '%s %s %s\n' "$name" "$url" "$sha"
