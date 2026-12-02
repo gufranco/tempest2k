@@ -18,6 +18,7 @@ commands:
   image          build the toolchain image from docker/ and tools/, without cache
   build [target] run a Makefile target in the toolchain, default: the cartridge
   verify         compare build/t2k.rom with the retail digests
+  diff           list every byte range where build/t2k.rom differs from retail
   shell          open an interactive shell in the toolchain at /work
   help           show this message
 USAGE
@@ -72,6 +73,10 @@ cmd_verify() {
     run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make verify
 }
 
+cmd_diff() {
+    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make diff
+}
+
 cmd_shell() {
     run_in_toolchain bash
 }
@@ -85,6 +90,7 @@ main() {
         image) require_checkout; require_engine; build_image ;;
         build) require_checkout; require_engine; cmd_build "$@" ;;
         verify) require_checkout; require_engine; cmd_verify ;;
+        diff) require_checkout; require_engine; cmd_diff ;;
         shell) require_checkout; require_engine; cmd_shell ;;
         *) usage >&2; exit 2 ;;
     esac

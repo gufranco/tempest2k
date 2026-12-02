@@ -1,4 +1,4 @@
-.PHONY: all abs rom verify clean test lint format typecheck ci lock
+.PHONY: all abs rom verify diff clean test lint format typecheck ci lock
 
 RMAC ?= rmac
 RLN ?= rln
@@ -10,6 +10,7 @@ ABS := $(BUILD)/t2000.abs
 ROM := $(BUILD)/t2k.rom
 ROM_HEADER := src/incbin/romheader.bin
 MANIFEST := artifacts.manifest.json
+REFERENCE := orig/t2k.jag
 TOOLS := tools
 
 export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
@@ -30,7 +31,10 @@ rom: clean
 	$(MAKE) verify
 
 verify:
-	$(VERIFY) cartridge $(ROM)
+	$(VERIFY) cartridge --reference $(REFERENCE) $(ROM)
+
+diff:
+	$(T2KBUILD) diff --manifest $(MANIFEST) --artifact cartridge --reference $(REFERENCE) $(ROM)
 
 $(BIN) $(BUILD):
 	mkdir -p $@

@@ -72,6 +72,103 @@ def test_verify_reports_a_mismatch_and_exits_one(tmp_path: Path, fake: Faker) ->
     ]
 
 
+def test_verify_locates_the_first_difference_against_a_reference(
+    tmp_path: Path, fake: Faker
+) -> None:
+    # Arrange
+    reference = tmp_path / "t2k.jag"
+    reference.write_bytes(fake.binary(length=0x30000))
+    changed = bytearray(reference.read_bytes())
+    changed[0xA1B2] ^= 0x01
+    image = tmp_path / "t2k.rom"
+    image.write_bytes(bytes(changed))
+    manifest = write_manifest(
+        tmp_path, {"cartridge": entry_fields("t2k.jag", reference.read_bytes())}
+    )
+    argv = ["verify", "--manifest", str(manifest), "--artifact", "cartridge"]
+
+    # Act
+    exit_code, stdout, stderr = run([*argv, "--reference", str(reference), str(image)])
+
+    # Assert
+    assert (exit_code, stderr) == (1, "")
+    assert stdout.splitlines()[-2:] == [
+        "  first difference at offset 0x00a1b2 in region code, address 0x80a1b2",
+        "  1 byte differs in 1 range, run ./t2k diff to list them",
+    ]
+
+
+def test_verify_rejects_a_reference_that_is_not_the_declared_artifact(
+    tmp_path: Path, fake: Faker
+) -> None:
+    # Arrange
+    declared = fake.binary(length=64)
+    reference = tmp_path / "t2k.jag"
+    reference.write_bytes(declared[:32])
+    image = tmp_path / "t2k.rom"
+    image.write_bytes(declared[:16])
+    manifest = write_manifest(tmp_path, {"cartridge": entry_fields("t2k.jag", declared)})
+    argv = ["verify", "--manifest", str(manifest), "--artifact", "cartridge"]
+
+    # Act
+    exit_code, stdout, stderr = run([*argv, "--reference", str(reference), str(image)])
+
+    # Assert
+    actual = Digests.of(declared[:32]).sha256
+    expected = Digests.of(declared).sha256
+    assert (exit_code, stdout) == (1, "")
+    assert stderr == (
+        f"t2kbuild: {reference} is not the t2k.jag the manifest declares: "
+        f"sha256 {actual}, expected {expected}\n"
+    )
+
+
+def test_diff_lists_every_differing_range_and_exits_one(tmp_path: Path, fake: Faker) -> None:
+    # Arrange
+    reference = tmp_path / "t2k.jag"
+    reference.write_bytes(fake.binary(length=0x30000))
+    changed = bytearray(reference.read_bytes())
+    changed[0x2000] ^= 0x01
+    changed[0x20090] ^= 0x01
+    image = tmp_path / "t2k.rom"
+    image.write_bytes(bytes(changed))
+    manifest = write_manifest(
+        tmp_path, {"cartridge": entry_fields("t2k.jag", reference.read_bytes())}
+    )
+    argv = ["diff", "--manifest", str(manifest), "--artifact", "cartridge"]
+
+    # Act
+    result = run([*argv, "--reference", str(reference), str(image)])
+
+    # Assert
+    assert result == (
+        1,
+        (
+            f"{image}: 2 bytes differ from t2k.jag in 2 ranges\n"
+            "  0x002000..0x002001  address 0x802000  1 byte  code\n"
+            "  0x020090..0x020091  address 0x820090  1 byte  beasty3\n"
+        ),
+        "",
+    )
+
+
+def test_diff_reports_an_identical_image_and_exits_zero(tmp_path: Path, fake: Faker) -> None:
+    # Arrange
+    data = fake.binary(length=256)
+    reference = tmp_path / "t2k.jag"
+    reference.write_bytes(data)
+    image = tmp_path / "t2k.rom"
+    image.write_bytes(data)
+    manifest = write_manifest(tmp_path, {"cartridge": entry_fields("t2k.jag", data)})
+    argv = ["diff", "--manifest", str(manifest), "--artifact", "cartridge"]
+
+    # Act
+    result = run([*argv, "--reference", str(reference), str(image)])
+
+    # Assert
+    assert result == (0, f"{image}: no differences from t2k.jag\n", "")
+
+
 def test_verify_names_the_missing_build_output(tmp_path: Path, fake: Faker) -> None:
     # Arrange
     manifest = write_manifest(
