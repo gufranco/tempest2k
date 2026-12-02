@@ -1,4 +1,4 @@
-.PHONY: all abs rom verify diff clean test wrapper lint format typecheck ci lock doctor
+.PHONY: all abs rom verify diff digests clean test wrapper lint format typecheck ci lock doctor
 
 RMAC ?= rmac
 RLN ?= rln
@@ -16,6 +16,7 @@ TOOLCHAIN_LOCK := /opt/toolchain/toolchain.lock
 WRAPPER_TESTS := tests
 KCOV_DIR := /tmp/kcov
 SHELL_SCRIPTS := t2k docker/fetch-pinned.sh tests/stubs/docker tests/stubs/colima tests/t2k.bats
+WORKFLOWS := .github/workflows/build.yml
 
 export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
 T2KBUILD := $(PYTHON) -m t2kbuild
@@ -39,6 +40,10 @@ verify:
 
 diff:
 	$(T2KBUILD) diff --manifest $(MANIFEST) --artifact cartridge --reference $(REFERENCE) $(ROM)
+
+digests:
+	$(T2KBUILD) digests $(ROM)
+	$(T2KBUILD) digests $(ABS)
 
 $(BIN) $(BUILD):
 	mkdir -p $@
@@ -75,6 +80,8 @@ wrapper:
 lint:
 	cd $(TOOLS) && ruff check . && ruff format --check .
 	shellcheck $(SHELL_SCRIPTS)
+	yamllint --strict .yamllint.yaml $(WORKFLOWS)
+	actionlint $(WORKFLOWS)
 
 format:
 	cd $(TOOLS) && ruff format .
@@ -82,7 +89,7 @@ format:
 typecheck:
 	cd $(TOOLS) && mypy
 
-ci: lint typecheck test wrapper rom
+ci: lint typecheck test wrapper rom digests
 
 lock:
 	cd $(TOOLS) && uv lock
