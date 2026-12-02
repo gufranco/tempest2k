@@ -19,7 +19,7 @@ setup() {
 }
 
 run_prefix() {
-    printf 'run --rm --user %s:%s -v %s:/work -w /work t2k-toolchain:' "$(id -u)" "$(id -g)" "$CHECKOUT"
+    printf 'run --rm -i --user %s:%s -v %s:/work -w /work t2k-toolchain:' "$(id -u)" "$(id -g)" "$CHECKOUT"
 }
 
 @test "no arguments prints usage and exits 2" {
@@ -158,7 +158,7 @@ run_prefix() {
     grep -qE "^$(run_prefix)[0-9a-f]{12} timeout 60 make ci\$" "$T2K_STUB_LOG"
 }
 
-@test "shell without a terminal runs bash without a tty" {
+@test "shell without a terminal passes stdin to bash without a tty" {
     # Arrange
     cd "$CHECKOUT"
 
@@ -179,7 +179,7 @@ run_prefix() {
 
     # Assert
     [ "$status" -eq 0 ]
-    grep -qE "^run --rm -it --user " "$T2K_STUB_LOG"
+    grep -qE "^run --rm -i -t --user " "$T2K_STUB_LOG"
 }
 
 @test "image rebuilds without cache" {

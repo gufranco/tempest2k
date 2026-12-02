@@ -80,9 +80,9 @@ run_in_toolchain() {
     image_present || build_image
     set -- --user "$(id -u):$(id -g)" -v "$T2K_ROOT:/work" -w /work "$(image_tag)" "$@"
     if [ -t 0 ] && [ -t 1 ]; then
-        set -- -it "$@"
+        set -- -t "$@"
     fi
-    docker run --rm "$@"
+    docker run --rm -i "$@"
 }
 
 run_make() {
