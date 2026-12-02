@@ -1,23 +1,36 @@
-.PHONY: all abs check-abs clean cartridge dirty run
+.PHONY: all abs rom verify clean test lint format typecheck ci lock
 
 RMAC ?= rmac
 RLN ?= rln
+PYTHON ?= python
 
 BUILD := build
 BIN := src/bin
 ABS := $(BUILD)/t2000.abs
-ABS_MD5 := 44e71799ee06615a59ff57b2c8a1ef52
+ROM := $(BUILD)/t2k.rom
+ROM_HEADER := src/incbin/romheader.bin
+MANIFEST := artifacts.manifest.json
+TOOLS := tools
+
+export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
+T2KBUILD := $(PYTHON) -m t2kbuild
+VERIFY := $(T2KBUILD) verify --manifest $(MANIFEST) --artifact
 
 GPU := donky camel antelope goat llama horse ox stoat xcamel
 GPU_OBJS := $(GPU:%=$(BIN)/%.o)
 
-all: abs
+all: rom
 
 abs: clean
-	$(MAKE) check-abs
+	$(MAKE) $(ABS)
+	$(VERIFY) linked $(ABS)
 
-check-abs: $(ABS)
-	echo "$(ABS_MD5)  $(ABS)" | md5sum -c
+rom: clean
+	$(MAKE) $(ROM)
+	$(MAKE) verify
+
+verify:
+	$(VERIFY) cartridge $(ROM)
 
 $(BIN) $(BUILD):
 	mkdir -p $@
@@ -40,18 +53,25 @@ $(BIN)/images_sounds.o: src/images_sounds.s | $(BIN)
 $(ABS): $(BIN)/yak.cof $(BIN)/vidinit.cof $(BIN)/yakgpu.cof $(BIN)/images_sounds.o | $(BUILD)
 	$(RLN) -z -e -a 802000 4000 efa8 $^ -o $@
 
-cartridge: abs
-	wine ./utils/filefix $(ABS)
-	./utils/CreateCart.py t2k.rom  src/incbin/romheader.bin T2000.TX
-	echo "602bc9953d3737b1ba52b2a0d9932f7c  t2k.rom" | md5sum -c
+$(ROM): $(ABS) $(ROM_HEADER)
+	$(T2KBUILD) cartridge --header $(ROM_HEADER) --linked $(ABS) --output $@
 
-dirty: $(ABS)
-	wine ./utils/filefix $(ABS)
-	./utils/CreateCart.py t2k.rom  src/incbin/romheader.bin T2000.TX
+test:
+	cd $(TOOLS) && $(PYTHON) -m pytest
 
-run: cartridge
-	wine ./utils/t2k.exe t2k.rom
+lint:
+	cd $(TOOLS) && ruff check . && ruff format --check .
+
+format:
+	cd $(TOOLS) && ruff format .
+
+typecheck:
+	cd $(TOOLS) && mypy
+
+ci: lint typecheck test rom
+
+lock:
+	cd $(TOOLS) && uv lock
 
 clean:
 	rm -rf $(BIN) $(BUILD)
-	rm -f T2000.DB T2000.TX T2000.DTA t2k.rom

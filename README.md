@@ -30,7 +30,22 @@ cd tempest2k
 ./t2k build
 ```
 
-The first run builds the toolchain image. The build writes `build/t2000.abs` and checks its MD5. `./t2k image` rebuilds the image from scratch, and `./t2k shell` opens a shell inside the toolchain at the repository root.
+The first run builds the toolchain image. The build writes the linked file `build/t2000.abs` and the cartridge `build/t2k.rom`, then compares the cartridge with the retail digests in [`artifacts.manifest.json`](artifacts.manifest.json):
+
+```
+build/t2k.rom: MATCH cartridge t2k.jag sha256 f82b80771f410b4f4cda4726f7926b07bcada728ee2c75ef4d3e8c3b20ca34ce
+```
+
+After an edit to the source, the build still writes both files and exits with status 1, listing each digest that changed.
+
+| Command | What it does |
+|---|---|
+| `./t2k build` | Assemble, link, write the cartridge, and verify it |
+| `./t2k build abs` | Assemble and link only, then verify `build/t2000.abs` |
+| `./t2k verify` | Verify the existing `build/t2k.rom` without rebuilding |
+| `./t2k build ci` | Lint, type check, and test the build tools, then build and verify |
+| `./t2k shell` | Open a shell inside the toolchain at the repository root |
+| `./t2k image` | Rebuild the toolchain image from scratch |
 
 ### Play Tempest 2000
 Your best option is using [BigPEmu](https://www.richwhitehouse.com/jaguar/index.php?content=download).
@@ -41,21 +56,16 @@ tar zxvf BigPEmu_Linux64_v118.tar.gz
 bigpemu/bigpemu build/t2000.abs
 ```
 
-### Other Build and Play Options
+### Other Play Options
 
-To build a cartridge file that is byte-for-byte identical to the rom commonly circulated in forums, run this on a host with `wine`, `rmac`, and `rln` on the PATH:
+The cartridge `build/t2k.rom` runs in `virtual-jaguar`:
 ```sh
-make cartridge
-```
-
-This will create a file `t2k.rom`. You can run this as follows using `virtual-jaguar`:
-```sh
-virtual-jaguar t2k.rom
+virtual-jaguar build/t2k.rom
 ```
 
 or bigpemu:
 ```sh
-bigpemu t2k.rom
+bigpemu build/t2k.rom
 ```
 
 You can also run the game in 'Tempest
@@ -63,7 +73,7 @@ You can also run the game in 'Tempest
 Tempest 2K is available in the `utils` folder as `t2k.exe`. To use it run the
 following at the command line:
 ```sh
-wine ./utils/t2k.exe t2k.rom
+wine ./utils/t2k.exe build/t2k.rom
 ```
 
 ### Reading the source code.

@@ -1,0 +1,22 @@
+{
+  "artifacts": {
+    "cartridge": {
+      "filename": "t2k.jag",
+      "description": "Tempest 2000 retail cartridge image, 2 MiB, as the build writes it to build/t2k.rom",
+      "size": 2097152,
+      "crc32": "6b2b95ad",
+      "md5": "602bc9953d3737b1ba52b2a0d9932f7c",
+      "sha1": "3828d2f953224d06b5fe7ab3644d6a75fdfe79e3",
+      "sha256": "f82b80771f410b4f4cda4726f7926b07bcada728ee2c75ef4d3e8c3b20ca34ce"
+    },
+    "linked": {
+      "filename": "t2000.abs",
+      "description": "rln COFF absolute file linked from the sources, written to build/t2000.abs",
+      "size": 2134096,
+      "crc32": "0896c4bb",
+      "md5": "44e71799ee06615a59ff57b2c8a1ef52",
+      "sha1": "1b9a207803db72d541d5791b574a55cbbb52c60a",
+      "sha256": "ee21234bf63850a4b3158d78a051dcbe49a05a0de1a516860476901854b885b6"
+    }
+  }
+}

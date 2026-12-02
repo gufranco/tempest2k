@@ -15,8 +15,9 @@ usage() {
 usage: ./t2k <command> [args]
 
 commands:
-  image          build the toolchain image from docker/, without cache
-  build [target] run a Makefile target in the toolchain, default: abs
+  image          build the toolchain image from docker/ and tools/, without cache
+  build [target] run a Makefile target in the toolchain, default: the cartridge
+  verify         compare build/t2k.rom with the retail digests
   shell          open an interactive shell in the toolchain at /work
   help           show this message
 USAGE
@@ -35,7 +36,8 @@ require_checkout() {
 image_tag() {
     digest=$(
         cd "$T2K_ROOT"
-        git ls-files --cached --others --exclude-standard -- docker \
+        git ls-files --cached --others --exclude-standard -- \
+            docker .dockerignore tools/pyproject.toml tools/uv.lock \
             | LC_ALL=C sort \
             | while IFS= read -r file; do
                 printf '%s %s\n' "$file" "$(git hash-object -- "$file")"
@@ -46,7 +48,7 @@ image_tag() {
 }
 
 build_image() {
-    docker build --no-cache -t "$(image_tag)" -f "$T2K_ROOT/docker/Dockerfile" "$T2K_ROOT/docker"
+    docker build --no-cache -t "$(image_tag)" -f "$T2K_ROOT/docker/Dockerfile" "$T2K_ROOT"
 }
 
 ensure_image() {
@@ -63,7 +65,11 @@ run_in_toolchain() {
 }
 
 cmd_build() {
-    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make "${1:-abs}"
+    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make "$@"
+}
+
+cmd_verify() {
+    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make verify
 }
 
 cmd_shell() {
@@ -78,6 +84,7 @@ main() {
         help | -h | --help) usage ;;
         image) require_checkout; require_engine; build_image ;;
         build) require_checkout; require_engine; cmd_build "$@" ;;
+        verify) require_checkout; require_engine; cmd_verify ;;
         shell) require_checkout; require_engine; cmd_shell ;;
         *) usage >&2; exit 2 ;;
     esac
