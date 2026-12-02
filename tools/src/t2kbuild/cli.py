@@ -13,6 +13,7 @@ from t2kbuild.difference_listing import list_differences
 from t2kbuild.difference_report import summarize
 from t2kbuild.differences import find_differences
 from t2kbuild.digests import Digests
+from t2kbuild.kcov_report import load_kcov_report
 from t2kbuild.locate import locate
 from t2kbuild.manifest import Manifest
 from t2kbuild.report import describe
@@ -97,6 +98,18 @@ def _digests(args: argparse.Namespace, stdout: TextIO) -> int:
     return EXIT_OK
 
 
+def _kcov_gate(args: argparse.Namespace, stdout: TextIO) -> int:
+    path = Path(args.report)
+    report = load_kcov_report(path)
+    stdout.writelines(
+        f"{item.file}: {item.covered} of {item.total} lines covered\n" for item in report
+    )
+    if not all(item.complete for item in report):
+        message = f"{path}: line coverage is below 100 percent"
+        raise BuildError(message)
+    return EXIT_OK
+
+
 def _add_target(parser: argparse.ArgumentParser, *, reference_required: bool) -> None:
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--artifact", required=True)
@@ -121,6 +134,9 @@ def _parser() -> argparse.ArgumentParser:
     digests = commands.add_parser("digests", help="print size, crc32, md5, sha1 and sha256")
     digests.add_argument("file")
     digests.set_defaults(handler=_digests)
+    kcov_gate = commands.add_parser("kcov-gate", help="fail unless kcov covered every line")
+    kcov_gate.add_argument("report")
+    kcov_gate.set_defaults(handler=_kcov_gate)
     return parser
 
 

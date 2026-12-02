@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+printf '%s\n' "$*" >>"$T2K_STUB_LOG"
+
+case "$1" in
+    version)
+        case "$T2K_STUB_ENGINE" in
+            up)
+                printf '%s\n' 'linux/arm64 28.5.1'
+                ;;
+            denied)
+                printf '%s\n' 'permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock' >&2
+                exit 1
+                ;;
+            *)
+                printf '%s\n' 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2
+                exit 1
+                ;;
+        esac
+        ;;
+    context)
+        printf '%s\n' colima
+        ;;
+    image)
+        [ "$T2K_STUB_IMAGE" = present ]
+        ;;
+    run)
+        exit "${T2K_STUB_RUN_STATUS:-0}"
+        ;;
+esac

@@ -1,4 +1,4 @@
-.PHONY: all abs rom verify diff clean test lint format typecheck ci lock
+.PHONY: all abs rom verify diff clean test wrapper lint format typecheck ci lock doctor
 
 RMAC ?= rmac
 RLN ?= rln
@@ -12,6 +12,10 @@ ROM_HEADER := src/incbin/romheader.bin
 MANIFEST := artifacts.manifest.json
 REFERENCE := orig/t2k.jag
 TOOLS := tools
+TOOLCHAIN_LOCK := /opt/toolchain/toolchain.lock
+WRAPPER_TESTS := tests
+KCOV_DIR := /tmp/kcov
+SHELL_SCRIPTS := t2k docker/fetch-pinned.sh tests/stubs/docker tests/stubs/colima tests/t2k.bats
 
 export PYTHONPATH := $(CURDIR)/$(TOOLS)/src
 T2KBUILD := $(PYTHON) -m t2kbuild
@@ -63,8 +67,14 @@ $(ROM): $(ABS) $(ROM_HEADER)
 test:
 	cd $(TOOLS) && $(PYTHON) -m pytest
 
+wrapper:
+	rm -rf $(KCOV_DIR)
+	kcov --include-pattern=/t2k $(KCOV_DIR) bats $(WRAPPER_TESTS)
+	$(T2KBUILD) kcov-gate $(KCOV_DIR)/bats/coverage.json
+
 lint:
 	cd $(TOOLS) && ruff check . && ruff format --check .
+	shellcheck $(SHELL_SCRIPTS)
 
 format:
 	cd $(TOOLS) && ruff format .
@@ -72,10 +82,15 @@ format:
 typecheck:
 	cd $(TOOLS) && mypy
 
-ci: lint typecheck test rom
+ci: lint typecheck test wrapper rom
 
 lock:
 	cd $(TOOLS) && uv lock
 
 clean:
 	rm -rf $(BIN) $(BUILD)
+
+doctor:
+	@printf 'rmac      %s, pinned %s\n' "$$($(RMAC) 2>&1 | grep -m1 '^V')" "$$(awk '$$1 == "rmac" { print $$3 }' $(TOOLCHAIN_LOCK))"
+	@printf 'rln       %s, pinned %s\n' "$$($(RLN) 2>&1 | grep -m1 '^V')" "$$(awk '$$1 == "rln" { print $$3 }' $(TOOLCHAIN_LOCK))"
+	@printf 'python    %s\n' "$$($(PYTHON) --version)"

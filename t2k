@@ -1,9 +1,10 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
 
 T2K_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 T2K_IMAGE_REPO=t2k-toolchain
 T2K_MAKE_TIMEOUT=60
+T2K_COLIMA_HINT='colima start --profile tempest2k --cpu 2 --memory 2'
 
 die() {
     printf 't2k: %s\n' "$*" >&2
@@ -19,14 +20,28 @@ commands:
   build [target] run a Makefile target in the toolchain, default: the cartridge
   verify         compare build/t2k.rom with the retail digests
   diff           list every byte range where build/t2k.rom differs from retail
+  ci             lint, type check and test the tools, then build and verify
+  clean          remove build/ and src/bin/
+  doctor         report the Docker context, engine, image and toolchain
   shell          open an interactive shell in the toolchain at /work
   help           show this message
 USAGE
 }
 
+docker_context() {
+    docker context show 2>/dev/null || printf 'unknown\n'
+}
+
 require_engine() {
-    docker version --format '{{.Server.Version}}' >/dev/null 2>&1 \
-        || die "no Docker engine answers on context '$(docker context show 2>/dev/null || printf unknown)'; start one, for example: colima start --profile tempest2k --cpu 2 --memory 2"
+    if engine_error=$(docker version --format '{{.Server.Version}}' 2>&1 >/dev/null); then
+        return 0
+    fi
+    case $engine_error in
+        *"permission denied"*)
+            die "Docker on context '$(docker_context)' refused access: $engine_error"
+            ;;
+    esac
+    die "no Docker engine answers on context '$(docker_context)': $engine_error; start one, for example: $T2K_COLIMA_HINT"
 }
 
 require_checkout() {
@@ -34,30 +49,35 @@ require_checkout() {
         || die "$T2K_ROOT is not a git checkout; clone the repository with git"
 }
 
+tracked_inputs() {
+    git -C "$T2K_ROOT" ls-files --cached --others --exclude-standard -- \
+        docker .dockerignore tools/pyproject.toml tools/uv.lock
+}
+
+hash_line() {
+    printf '%s %s\n' "$1" "$(git -C "$T2K_ROOT" hash-object -- "$1")"
+}
+
+input_listing() {
+    tracked_inputs | LC_ALL=C sort | while IFS= read -r file; do hash_line "$file"; done
+}
+
 image_tag() {
-    digest=$(
-        cd "$T2K_ROOT"
-        git ls-files --cached --others --exclude-standard -- \
-            docker .dockerignore tools/pyproject.toml tools/uv.lock \
-            | LC_ALL=C sort \
-            | while IFS= read -r file; do
-                printf '%s %s\n' "$file" "$(git hash-object -- "$file")"
-            done \
-            | git hash-object --stdin
-    )
-    printf '%s:%s\n' "$T2K_IMAGE_REPO" "$(printf '%s' "$digest" | cut -c1-12)"
+    local digest
+    digest=$(input_listing | git hash-object --stdin)
+    printf '%s:%s\n' "$T2K_IMAGE_REPO" "${digest:0:12}"
+}
+
+image_present() {
+    docker image inspect "$(image_tag)" >/dev/null 2>&1
 }
 
 build_image() {
     docker build --no-cache -t "$(image_tag)" -f "$T2K_ROOT/docker/Dockerfile" "$T2K_ROOT"
 }
 
-ensure_image() {
-    docker image inspect "$(image_tag)" >/dev/null 2>&1 || build_image
-}
-
 run_in_toolchain() {
-    ensure_image
+    image_present || build_image
     set -- --user "$(id -u):$(id -g)" -v "$T2K_ROOT:/work" -w /work "$(image_tag)" "$@"
     if [ -t 0 ] && [ -t 1 ]; then
         set -- -it "$@"
@@ -65,20 +85,23 @@ run_in_toolchain() {
     docker run --rm "$@"
 }
 
-cmd_build() {
+run_make() {
     run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make "$@"
 }
 
-cmd_verify() {
-    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make verify
+cmd_clean() {
+    rm -rf -- "${T2K_ROOT:?}/build" "${T2K_ROOT:?}/src/bin"
 }
 
-cmd_diff() {
-    run_in_toolchain timeout "$T2K_MAKE_TIMEOUT" make diff
-}
-
-cmd_shell() {
-    run_in_toolchain bash
+cmd_doctor() {
+    printf 'context   %s\n' "$(docker_context)"
+    printf 'engine    %s\n' "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}} {{.Server.Version}}')"
+    if ! image_present; then
+        printf 'image     %s absent, run ./t2k image\n' "$(image_tag)"
+        exit 1
+    fi
+    printf 'image     %s present\n' "$(image_tag)"
+    run_in_toolchain make --no-print-directory doctor
 }
 
 main() {
@@ -87,11 +110,12 @@ main() {
     shift
     case $subcommand in
         help | -h | --help) usage ;;
+        clean) require_checkout; cmd_clean ;;
         image) require_checkout; require_engine; build_image ;;
-        build) require_checkout; require_engine; cmd_build "$@" ;;
-        verify) require_checkout; require_engine; cmd_verify ;;
-        diff) require_checkout; require_engine; cmd_diff ;;
-        shell) require_checkout; require_engine; cmd_shell ;;
+        build) require_checkout; require_engine; run_make "$@" ;;
+        verify | diff | ci) require_checkout; require_engine; run_make "$subcommand" ;;
+        doctor) require_checkout; require_engine; cmd_doctor ;;
+        shell) require_checkout; require_engine; run_in_toolchain bash ;;
         *) usage >&2; exit 2 ;;
     esac
 }

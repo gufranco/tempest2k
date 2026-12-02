@@ -30,7 +30,7 @@ cd tempest2k
 ./t2k build
 ```
 
-The first run builds the toolchain image. The build writes the linked file `build/t2000.abs` and the cartridge `build/t2k.rom`, then compares the cartridge with the retail digests in [`artifacts.manifest.json`](artifacts.manifest.json):
+The first run builds the toolchain image. When no Docker engine answers, `./t2k` stops and prints the `colima start` command to run. The build writes the linked file `build/t2000.abs` and the cartridge `build/t2k.rom`, then compares the cartridge with the retail digests in [`artifacts.manifest.json`](artifacts.manifest.json):
 
 ```
 build/t2k.rom: MATCH cartridge t2k.jag sha256 f82b80771f410b4f4cda4726f7926b07bcada728ee2c75ef4d3e8c3b20ca34ce
@@ -51,7 +51,9 @@ build/t2k.rom: DIFFERS from cartridge t2k.jag
 | `./t2k build abs` | Assemble and link only, then verify `build/t2000.abs` |
 | `./t2k verify` | Verify the existing `build/t2k.rom` without rebuilding |
 | `./t2k diff` | List every byte range where `build/t2k.rom` differs from the retail image, with its region |
-| `./t2k build ci` | Lint, type check, and test the build tools, then build and verify |
+| `./t2k ci` | Lint, type check, and test the build tools and the `t2k` script, then build and verify |
+| `./t2k clean` | Remove `build/` and `src/bin/` |
+| `./t2k doctor` | Show the Docker context, the engine, the image, and the pinned `rmac` and `rln` |
 | `./t2k shell` | Open a shell inside the toolchain at the repository root |
 | `./t2k image` | Rebuild the toolchain image from scratch |
 

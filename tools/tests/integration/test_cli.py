@@ -228,6 +228,39 @@ def test_digests_prints_every_digest_as_json(tmp_path: Path, fake: Faker) -> Non
     assert json.loads(stdout) == asdict(Digests.of(data))
 
 
+def kcov_document(covered: str, total: str) -> str:
+    entry = {"file": "/work/t2k", "covered_lines": covered, "total_lines": total}
+    return json.dumps({"files": [entry]})
+
+
+def test_kcov_gate_passes_full_line_coverage(tmp_path: Path) -> None:
+    # Arrange
+    report = tmp_path / "coverage.json"
+    report.write_text(kcov_document("50", "50"), encoding="utf-8")
+
+    # Act
+    result = run(["kcov-gate", str(report)])
+
+    # Assert
+    assert result == (0, "/work/t2k: 50 of 50 lines covered\n", "")
+
+
+def test_kcov_gate_fails_on_an_uncovered_line(tmp_path: Path) -> None:
+    # Arrange
+    report = tmp_path / "coverage.json"
+    report.write_text(kcov_document("49", "50"), encoding="utf-8")
+
+    # Act
+    result = run(["kcov-gate", str(report)])
+
+    # Assert
+    assert result == (
+        1,
+        "/work/t2k: 49 of 50 lines covered\n",
+        f"t2kbuild: {report}: line coverage is below 100 percent\n",
+    )
+
+
 def test_rejects_a_call_without_a_subcommand() -> None:
     # Arrange
     argv: list[str] = []
